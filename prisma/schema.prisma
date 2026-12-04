@@ -1,0 +1,440 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+ url = env("DATABASE_URL")
+}
+
+enum OrgType {
+ COMPANY
+ ACCOUNTING_FIRM
+}
+enum MemberRole {
+ OWNER
+ ADMIN
+ PAYROLL_MANAGER
+ APPROVER
+ VIEWER
+}
+enum PayrollStatus {
+ DRAFT
+ VARIABLES_READY
+ CALCULATED
+ REVIEW
+ VALIDATED
+ CLOSED
+}
+enum RubricKind {
+ EARNING
+ DEDUCTION
+ EMPLOYER_CHARGE
+ INFORMATION
+}
+enum ImportStatus {
+ PREVIEW
+ COMMITTED
+ REJECTED
+}
+enum AbsenceType {
+ PAID_LEAVE
+ SICK_LEAVE
+ UNPAID_LEAVE
+ MATERNITY
+ PATERNITY
+ OTHER
+}
+enum AbsenceStatus {
+ DRAFT
+ APPROVED
+ REJECTED
+}
+enum LoanStatus {
+ ACTIVE
+ SETTLED
+ CANCELLED
+}
+enum FormulaOperator {
+ FIXED
+ PERCENT_OF_BASE
+ PERCENT_OF_GROSS
+ CUSTOM
+ INPUT
+}
+enum EmploymentEventType {
+ HIRE
+ CONTRACT_CHANGE
+ TERMINATION
+ SUSPENSION
+ RETURN
+}
+enum RegulatoryStatus {
+ DRAFT
+ REVIEW
+ VALIDATED
+ ACTIVE
+ RETIRED
+}
+
+model Organization {
+ suspended Boolean @default(false)
+ plan String @default("TRIAL")
+ monthlyFee Int @default(0)
+ invoices V7Invoice[]
+  id String @id @default(cuid())
+  name String
+  type OrgType
+  createdAt DateTime @default(now())
+  memberships Membership[]
+  dossiers Dossier[]
+  auditLogs AuditLog[]
+  invitations Invitation[]
+}
+
+model User {
+ platformAdmin Boolean @default(false)
+ employeePortalId String? @unique
+  id String @id @default(cuid())
+  email String @unique
+  passwordHash String
+  name String
+  twoFactorEnabled Boolean @default(false)
+  twoFactorSecretEncrypted String?
+  passwordResetTokenHash String?
+  passwordResetExpiresAt DateTime?
+  createdAt DateTime @default(now())
+  memberships Membership[]
+  dossierAccess DossierAccess[]
+  auditLogs AuditLog[]
+}
+
+model Membership {
+  id String @id @default(cuid())
+  organizationId String
+  userId String
+  role MemberRole
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@unique([organizationId,userId])
+}
+
+model Invitation {
+  id String @id @default(cuid())
+  organizationId String
+  email String
+  role MemberRole
+  token String @unique
+  expiresAt DateTime
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  @@index([organizationId,email])
+}
+
+model Dossier {
+ logoData String?
+ v7Records V7Record[]
+  id String @id @default(cuid())
+  organizationId String
+  name String
+  countryCode String
+  currency String
+  legalIdentifier String?
+  address String?
+  phone String?
+  email String?
+  bankAccount String?
+  accountingCode String?
+  cnpsEmployerNumber String?
+  taxAccountNumber String?
+  atmpRate Decimal? @db.Decimal(5,2)
+  createdAt DateTime @default(now())
+  organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+  employees Employee[]
+  payrollPeriods PayrollPeriod[]
+  rubrics PayrollRubric[]
+  access DossierAccess[]
+  imports ImportBatch[]
+}
+
+model DossierAccess {
+  id String @id @default(cuid())
+  dossierId String
+  userId String
+  role MemberRole
+  dossier Dossier @relation(fields:[dossierId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@unique([dossierId,userId])
+}
+
+model Employee {
+  id String @id @default(cuid())
+  dossierId String
+  employeeNumber String
+  firstName String
+  lastName String
+  email String?
+  phone String?
+  hireDate DateTime
+  birthDate DateTime?
+  address String?
+  bankAccount String?
+  taxIdentifier String?
+  socialIdentifier String?
+  familyParts Decimal @default(1) @db.Decimal(4,1)
+  expatriate Boolean @default(false)
+  workerCategory String @default("STANDARD")
+  status String @default("ACTIVE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  dossier Dossier @relation(fields:[dossierId],references:[id],onDelete:Cascade)
+  contracts Contract[]
+  inputs PayrollInput[]
+  payslips Payslip[]
+  absences Absence[]
+  loans Loan[]
+  employmentEvents EmploymentEvent[]
+  @@unique([dossierId,employeeNumber])
+}
+
+model Contract {
+  id String @id @default(cuid())
+  employeeId String
+  type String
+  jobTitle String?
+  department String?
+  startDate DateTime
+  endDate DateTime?
+  baseSalary Decimal @db.Decimal(18,2)
+  currency String
+  weeklyHours Decimal? @db.Decimal(8,2)
+  status String @default("ACTIVE")
+  terminationReason String?
+  employee Employee @relation(fields:[employeeId],references:[id],onDelete:Cascade)
+}
+
+model EmploymentEvent {
+  id String @id @default(cuid())
+  employeeId String
+  type EmploymentEventType
+  effectiveDate DateTime
+  reason String?
+  metadata Json?
+  createdAt DateTime @default(now())
+  employee Employee @relation(fields:[employeeId],references:[id],onDelete:Cascade)
+  @@index([employeeId,effectiveDate])
+}
+
+model Absence {
+  id String @id @default(cuid())
+  employeeId String
+  type AbsenceType
+  status AbsenceStatus @default(DRAFT)
+  startDate DateTime
+  endDate DateTime
+  days Decimal @db.Decimal(8,2)
+  paid Boolean @default(true)
+  note String?
+  createdAt DateTime @default(now())
+  employee Employee @relation(fields:[employeeId],references:[id],onDelete:Cascade)
+  @@index([employeeId,startDate,endDate])
+}
+
+model Loan {
+  id String @id @default(cuid())
+  employeeId String
+  label String
+  principal Decimal @db.Decimal(18,2)
+  installment Decimal @db.Decimal(18,2)
+  balance Decimal @db.Decimal(18,2)
+  startDate DateTime
+  status LoanStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  employee Employee @relation(fields:[employeeId],references:[id],onDelete:Cascade)
+  repayments LoanRepayment[]
+}
+
+model LoanRepayment {
+  id String @id @default(cuid())
+  loanId String
+  payrollPeriodId String?
+  amount Decimal @db.Decimal(18,2)
+  paidAt DateTime @default(now())
+  loan Loan @relation(fields:[loanId],references:[id],onDelete:Cascade)
+  payrollPeriod PayrollPeriod? @relation(fields:[payrollPeriodId],references:[id],onDelete:SetNull)
+}
+
+model CountryRulePack {
+  id String @id @default(cuid())
+  countryCode String
+  version String
+  effectiveFrom DateTime
+  effectiveTo DateTime?
+  status RegulatoryStatus @default(DRAFT)
+  rules Json
+  sourceSnapshot Json?
+  reviewedBy String?
+  reviewedAt DateTime?
+  activatedAt DateTime?
+  createdAt DateTime @default(now())
+  validationCases RulePackValidation[]
+  @@unique([countryCode,version])
+}
+
+model RulePackValidation {
+  id String @id @default(cuid())
+  countryRulePackId String
+  name String
+  input Json
+  expected Json
+  passed Boolean @default(false)
+  notes String?
+  executedAt DateTime?
+  createdAt DateTime @default(now())
+  countryRulePack CountryRulePack @relation(fields:[countryRulePackId],references:[id],onDelete:Cascade)
+  @@index([countryRulePackId,passed])
+}
+
+model PayrollRubric {
+  id String @id @default(cuid())
+  dossierId String
+  code String
+  label String
+  kind RubricKind
+  operator FormulaOperator @default(INPUT)
+  value Decimal? @db.Decimal(18,6)
+  formula String?
+  taxable Boolean @default(false)
+  contributory Boolean @default(false)
+  active Boolean @default(true)
+  sortOrder Int @default(100)
+  createdAt DateTime @default(now())
+  dossier Dossier @relation(fields:[dossierId],references:[id],onDelete:Cascade)
+  @@unique([dossierId,code])
+}
+
+model PayrollPeriod {
+  id String @id @default(cuid())
+  dossierId String
+  year Int
+  month Int
+  status PayrollStatus @default(DRAFT)
+  rulePackVersion String?
+  closedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  dossier Dossier @relation(fields:[dossierId],references:[id],onDelete:Cascade)
+  inputs PayrollInput[]
+  runs PayrollRun[]
+  importBatches ImportBatch[]
+  loanRepayments LoanRepayment[]
+  @@unique([dossierId,year,month])
+}
+
+model PayrollInput {
+  id String @id @default(cuid())
+  payrollPeriodId String
+  employeeId String
+  code String
+  label String
+  amount Decimal @db.Decimal(18,2)
+  source String @default("MANUAL")
+  createdAt DateTime @default(now())
+  payrollPeriod PayrollPeriod @relation(fields:[payrollPeriodId],references:[id],onDelete:Cascade)
+  employee Employee @relation(fields:[employeeId],references:[id],onDelete:Cascade)
+  @@index([payrollPeriodId,employeeId])
+}
+
+model ImportBatch {
+  id String @id @default(cuid())
+  dossierId String
+  payrollPeriodId String
+  filename String
+  status ImportStatus @default(PREVIEW)
+  rowCount Int @default(0)
+  errorCount Int @default(0)
+  rawSnapshot Json
+  createdAt DateTime @default(now())
+  dossier Dossier @relation(fields:[dossierId],references:[id],onDelete:Cascade)
+  payrollPeriod PayrollPeriod @relation(fields:[payrollPeriodId],references:[id],onDelete:Cascade)
+}
+
+model PayrollRun {
+  id String @id @default(cuid())
+  payrollPeriodId String
+  version Int
+  engineVersion String
+  rulePackVersion String?
+  inputSnapshot Json
+  outputSnapshot Json
+  createdAt DateTime @default(now())
+  payrollPeriod PayrollPeriod @relation(fields:[payrollPeriodId],references:[id],onDelete:Cascade)
+  payslips Payslip[]
+  @@unique([payrollPeriodId,version])
+}
+
+model Payslip {
+  id String @id @default(cuid())
+  payrollRunId String
+  employeeId String
+  gross Decimal @db.Decimal(18,2)
+  employeeDeductions Decimal @db.Decimal(18,2)
+  employerCharges Decimal @db.Decimal(18,2)
+  net Decimal @db.Decimal(18,2)
+  lines Json
+  createdAt DateTime @default(now())
+  payrollRun PayrollRun @relation(fields:[payrollRunId],references:[id],onDelete:Cascade)
+  employee Employee @relation(fields:[employeeId],references:[id],onDelete:Cascade)
+  documents PayslipDocument[]
+  @@unique([payrollRunId,employeeId])
+}
+
+model PayslipDocument {
+  id String @id @default(cuid())
+  payslipId String
+  storageKey String @unique
+  mimeType String @default("application/pdf")
+  checksumSha256 String
+  sizeBytes Int
+  createdAt DateTime @default(now())
+  payslip Payslip @relation(fields:[payslipId],references:[id],onDelete:Cascade)
+  @@index([payslipId,createdAt])
+}
+
+model AuditLog {
+  id String @id @default(cuid())
+  userId String?
+  organizationId String?
+  action String
+  entityType String
+  entityId String?
+  metadata Json?
+  createdAt DateTime @default(now())
+  user User? @relation(fields:[userId],references:[id],onDelete:SetNull)
+  organization Organization? @relation(fields:[organizationId],references:[id],onDelete:SetNull)
+  @@index([organizationId,createdAt])
+}
+
+model V7Invoice {
+ id String @id @default(cuid())
+ organizationId String
+ organization Organization @relation(fields:[organizationId],references:[id],onDelete:Cascade)
+ period String
+ amount Int
+ currency String
+ status String @default("OPEN")
+ paymentReference String? @unique
+ createdAt DateTime @default(now())
+ @@unique([organizationId,period])
+}
+model V7Record {
+ id String @id @default(cuid())
+ dossierId String
+ dossier Dossier @relation(fields:[dossierId],references:[id],onDelete:Cascade)
+ kind String
+ employeeId String?
+ payload Json
+ status String @default("DRAFT")
+ createdAt DateTime @default(now())
+ @@index([dossierId,kind])
+}

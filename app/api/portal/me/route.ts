@@ -1,0 +1,2 @@
+import {NextResponse} from 'next/server';import {getAccessibleDossiers} from '@/lib/access';import {db} from '@/lib/db';
+export async function GET(){const dossiers=await getAccessibleDossiers();const ids=dossiers.map(d=>d.id);const employee=ids.length?await db.employee.findFirst({where:{dossierId:{in:ids},status:'ACTIVE'},include:{contracts:{where:{status:'ACTIVE'},orderBy:{startDate:'desc'},take:1},payslips:{orderBy:{createdAt:'desc'},take:6}}}):null;return NextResponse.json(employee)}

@@ -1,0 +1,2 @@
+import {NextResponse} from 'next/server';import {getAccessibleDossiers} from '@/lib/access';import {db} from '@/lib/db';
+export async function GET(){const dossiers=await getAccessibleDossiers();const rows=await Promise.all(dossiers.map(async d=>({id:d.id,name:d.name,countryCode:d.countryCode,employeeCount:await db.employee.count({where:{dossierId:d.id,status:'ACTIVE'}}),latestPeriod:await db.payrollPeriod.findFirst({where:{dossierId:d.id},orderBy:[{year:'desc'},{month:'desc'}]})})));return NextResponse.json(rows)}

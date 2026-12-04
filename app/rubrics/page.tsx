@@ -1,0 +1,3 @@
+import AppShell from '@/components/AppShell';import RubricManager from '@/components/v3/RubricManager';import {db} from '@/lib/db';import {getAccessibleDossiers} from '@/lib/access';
+export const dynamic='force-dynamic';
+export default async function Rubrics({searchParams}:{searchParams:Promise<{dossier?:string}>}){const sp=await searchParams;const dossiers=await getAccessibleDossiers();const d=dossiers.find(x=>x.id===sp.dossier)||dossiers[0];if(!d)return <AppShell><div className="empty-state">Créez d'abord un dossier.</div></AppShell>;const rows=await db.payrollRubric.findMany({where:{dossierId:d.id},orderBy:[{sortOrder:'asc'},{code:'asc'}]});return <AppShell><RubricManager dossierId={d.id} initial={rows}/></AppShell>}

@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: payohada
+      POSTGRES_USER: payohada
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?required}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U payohada]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://payohada:${DB_PASSWORD}@postgres:5432/payohada?schema=public
+      PRIVATE_STORAGE_DIR: /app/private
+      ALLOW_UNVALIDATED_CI_PACK: 'false'
+    volumes: [documents:/app/private]
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ['127.0.0.1:3070:3000']
+volumes:
+  pgdata:
+  documents:
